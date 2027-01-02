@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0A1526">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Macro Desk">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Macro Desk</title>
+<style>
+body{margin:0;background:#0A1526;color:#EEF2F8;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:520px;margin:18vh auto 0;padding:0 20px}
+h1{font-family:Georgia,serif;font-weight:400;color:#E2BE6A;margin:0 0 10px}
+p{color:#A3B4CC;margin:0 0 14px}
+input,button{font:inherit;border-radius:10px;border:1px solid #27405F;padding:10px 12px}
+input{width:100%;box-sizing:border-box;background:#14263F;color:#EEF2F8;margin-bottom:10px}
+button{background:#E2BE6A;border-color:#E2BE6A;color:#12203A;font-weight:600;cursor:pointer}
+#msg{color:#F08A6B}
+</style>
+</head>
+<body>
+<main id="gate" hidden>
+  <h1>Macro Desk</h1>
+  <p>This page is private. Open it with your personal link, or paste the link (or its key) here.</p>
+  <input id="k" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Link or key" aria-label="Link or key">
+  <button id="go" type="button">Open</button>
+  <p id="msg" role="alert"></p>
+</main>
+<script>
+(async function(){
+  var LS='macrodesk.key', gate=document.getElementById('gate'), msg=document.getElementById('msg');
+  function pick(s){ s=String(s||'').trim(); var m=s.match(/[#?&]k=([A-Za-z0-9_-]{43})/); if(m) return m[1]; return /^[A-Za-z0-9_-]{43}$/.test(s)?s:''; }
+  function stored(){ try{ return localStorage.getItem(LS)||'' }catch(e){ return '' } }
+  function b64(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); var b=atob(s+'='.repeat((4-s.length%4)%4)), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return a; }
+  async function open(k){
+    var r=await fetch('data.bin?t='+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error('load');
+    var buf=new Uint8Array(await r.arrayBuffer());
+    var key=await crypto.subtle.importKey('raw',b64(k),'AES-GCM',false,['decrypt']);
+    var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12));
+    try{ localStorage.setItem(LS,k) }catch(e){}
+    if(pick(location.hash)!==k){ try{ history.replaceState(null,'','#k='+k) }catch(e){} }
+    document.open(); document.write(new TextDecoder().decode(plain)); document.close();
+  }
+  async function attempt(k, typed){
+    if(!k){ gate.hidden=false; if(typed) msg.textContent='That is not a valid link or key.'; return }
+    try{ await open(k) }
+    catch(e){ gate.hidden=false; msg.textContent = e && e.message==='load' ? 'The page could not be loaded. Check your internet connection and try again.' : 'This link or key does not open the page.'; }
+  }
+  document.getElementById('go').addEventListener('click',function(){ msg.textContent=''; attempt(pick(document.getElementById('k').value), true) });
+  document.getElementById('k').addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('go').click() });
+  window.addEventListener('hashchange',function(){ if(document.getElementById('gate')) location.reload() });
+  attempt(pick(location.hash)||pick(location.search)||stored(), false);
+})();
+</script>
+</body>
+</html>
